@@ -1,5 +1,7 @@
 # Wizard Boxer (An open AI text detector)
 
+**This fork adds [Large pooled logit and Large genre experts](large/README.md).** Both score a passage with one shared encoder. The [sample loader](large/sources.py) reads the new source collection and exports matched pairs for the v2 training code.
+
 Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](http://pangram.com) AI text detector. I used Google Neon to mimic the pipeline proposed in the original [Pangram paper](https://arxiv.org/abs/2402.14873). 
 1. Gather human writing samples from before November 2022.
 2. For each human example, generate an AI twin. ("Synthetic Mirrors") 
@@ -194,23 +196,6 @@ For editing locally and running on a remote GPU machine, set `REMOTE_HOST` and `
 # 6. Score any text or paper with your trained checkpoint
 .venv/bin/python predict.py --model models/v3_r1_ft --file paper.txt --operating-point fpr_0.0001 --show-windows
 ```
-
----
-
-## Optional HC3 experiment with frozen embeddings
-
-Does [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) add anything to Wizard Boxer v2? On [HC3](https://huggingface.co/datasets/Hello-SimpleAI/HC3), we fit logistic regression to the two v2 log odds, the 768 frozen embedding coordinates, or both. Adding the embeddings raised ChatGPT recall from 72.77% to 95.17% on 4,054 held-out pairs. Human false positives fell from two to one.
-
-```sh
-mkdir -p data
-curl -fL https://huggingface.co/datasets/Hello-SimpleAI/HC3/resolve/4d0ff18143b5a7e1b1e79beb540c04549d1e59d3/all.jsonl -o data/hc3.jsonl
-uv run --extra neural --with 'sentence-transformers==6.3.0' --with 'transformers==5.27.0' \
-    09_eval_hc3.py data/hc3.jsonl
-```
-
-The script keeps each question's answers together and uses the original HC3 split with v2 scoring and windowing. We select by partial ROC-AUC up to 1% FPR and calibrate each model on 3,242 separate human answers. Only about three examples determine the 0.1% tail.
-
-The threshold was sensitive to formatting and domain. Removing spaces before punctuation in both classes raised the combined model's false positives to 20. On finance, held out as a whole domain, it flagged 43 of 3,294 human answers on a CUDA run.
 
 ---
 
