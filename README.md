@@ -1,5 +1,7 @@
 # Wizard Boxer (A cheap, open AI text detector)
 
+**This fork adds [Large pooled logit and Large genre experts](large/README.md).** Both score a passage with one shared encoder. The [sample loader](large/sources.py) reads the new source collection and exports matched pairs for the v2 training code.
+
 Wizard Boxer is an open-source and open-data reimplementation of the [Pangram](http://pangram.com) AI text detector. I used Google Neon to mimic the pipeline proposed in the original [Pangram paper](https://arxiv.org/abs/2402.14873). The main components are "synthetic mirrors" to build a set of matched pairs of human and AI text for training and hard-negative mining, a reinforcement learning step where we retrain the classifier on human examples it labels incorrectly.
 
 This repo provides a script that runs out of the box and also serves as a readable, end-to-end tutorial runnable on an Apple Silicon laptop or a remote GPU server.
