@@ -2,7 +2,9 @@
 
 [Paper](https://lalten.org/quomodoc/docs/supervised-learning-for-ai-prose-detection) · [Try the detectors](https://lalten.org/prose/)
 
-Both models use one pass through the same fine-tuned encoder. On 18,904 test passages, weighting eight domains equally, the genre experts had the highest recall under a common 1% false-positive cap.
+For the general-purpose detector, see the [Base models](../base/README.md).
+
+Both Large models use one pass through the same fine-tuned encoder. On 18,904 test passages, weighting eight domains equally, the genre experts had the highest recall under a common 1% false-positive cap.
 
 | Detector | Mean AUC | Recall at cap | Recall at preset cutoff | FPR at preset cutoff |
 |---|---:|---:|---:|---:|

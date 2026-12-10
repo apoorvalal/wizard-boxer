@@ -1,12 +1,30 @@
 # Wizard Boxer (An open AI text detector)
 
-**This fork adds [Large pooled logit and Large genre experts](large/README.md).** Both score a passage with one shared encoder. The [sample loader](large/sources.py) reads the new source collection and exports matched pairs for both training recipes.
+This fork adds [Base genre experts, pooled logit and a continued v3 detector](base/README.md), [two Large regressions](large/README.md) and a [matched training sample](large/README.md#samples-and-training).
+
+**Base genre experts** are the [app](https://lalten.org/prose/) default. On our eight domains they rank AI passages above human ones 90.2% of the time. They also retain the strong performance of Recht’s network on independent sources. Large genre experts lead on our own domains but lose 1,380 detections relative to Base on EditLens main at the same false-alarm budget.
+
+```sh
+uv run --extra neural python -m base < passage.txt
+```
 
 ## Comparison on Recht’s benchmarks
 
-**The choice of test changes the ranking.** At Wizard Boxer’s default cutoff, our genre regression using Recht’s v3 scores and a frozen ModernBERT-base embedding reached 99.23% F1 on EditLens main. Recht’s v3 ModernBERT reached 99.10%. Replacing both neural inputs with those from our own ModernBERT-large fit gave 38.56% F1 with the v3 recipe and 29.45% with v2. On our eight-domain test, the original Large experts had the highest mean recall at a 1% false-positive cap (58.3%).
+The [preprint](https://lalten.org/quomodoc/docs/supervised-learning-for-ai-prose-detection) compares the same passages under two rules. The first two columns average eight domains equally. Recall uses a single cutoff per detector at a mean false-positive rate of at most 1%. On [EditLens](https://huggingface.co/datasets/pangram/editlens_iclr), F1 uses Wizard Boxer’s 0.1% development target. The last column counts detections among 2,021 generated passages with four false alarms among 2,010 human passages.
 
-[Compare the v2 and v3 fits](large/README.md#the-v3-comparison), including the two neural inputs varied separately, the full human holdouts and a PDF stress test.
+| Detector | Mean AUC | Recall at cap | EditLens main F1 | Detected at four flags |
+|:--|--:|--:|--:|--:|
+| Recht v3 neural | .889 | 29.1% | 99.10% | 2,001 |
+| Base pooled logit | .882 | 41.3% | 99.15% | 2,000 |
+| **Base genre experts** | **.902** | **44.8%** | **99.23%** | **2,002** |
+| Continued v3 | .897 | 43.2% | 98.93% | 1,982 |
+| Large pooled logit | .915 | 55.6% | 20.20% | 582 |
+| Large genre experts | .922 | 58.3% | 29.45% | 622 |
+
+[Base results by source](base/README.md#results) · [Human holdouts, PDF stress test and the v2/v3 comparison](large/README.md#the-v3-comparison)
+
+<details>
+<summary>Additional comparisons for Recht and Large at fixed cutoffs</summary>
 
 ### Released detectors and the two packaged Large regressions
 
@@ -23,7 +41,7 @@ At a score cutoff of 0.5, Recht’s v2 ModernBERT led these six models on all th
 
 Holdout FP and Email FP count false positives among 105,322 human documents from 12 domains and 15,000 human Enron emails, respectively. [EditLens](https://huggingface.co/datasets/pangram/editlens_iclr) supplies three separate tests. AUC and F1 compare human writing with fully generated text. Edit recall is the share of 2,010 AI-edited passages flagged on the main test.
 
-At the default 0.1% false-positive target, the packaged Large experts scored 29.45% F1 and pooled logit scored 20.20%. The gap persists at equal false positives. Recht’s v3 neural model detected 1,997 of 2,021 fully generated passages with four false alarms at 0.5. With the same allowance of four, the experts could detect at most 622 and pooled logit 582.
+At the default 0.1% false-positive target, the packaged Large experts scored 29.45% F1 and pooled logit scored 20.20%. The gap persists at equal false positives. At 0.5, Recht’s v3 neural model detected 1,997 generated passages with four false alarms. Lowering its cutoff to just above the fifth-highest human score adds four detections. The opening table uses this same rule for every detector.
 
 <details>
 <summary>Results at the default and strict cutoffs</summary>
@@ -42,6 +60,8 @@ We use the cutoffs released with Recht’s detectors. For each Large regression 
 </details>
 
 Recht’s rows come from his [v2 and v3 results](https://github.com/benjamin-recht/wizard-boxer/tree/de0740278af6c3164dd5729ab4ba79f2eb398e43/results). We evaluated both Large models with the v3 document protocol. [Reproduction instructions](large/README.md#reproduce-the-wizard-boxer-comparison).
+
+</details>
 
 ## Original Wizard Boxer README
 
