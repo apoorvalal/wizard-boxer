@@ -9,3 +9,7 @@ __pycache__/
 .env
 uv.lock
 /large/large.safetensors
+
+# WizardBoxing offline inference package
+/dist/
+/weights/

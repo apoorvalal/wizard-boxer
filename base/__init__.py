@@ -30,9 +30,17 @@ def checked(path, digest):
     return path
 
 
-def upstream(kind):
-    path = wb.resolve_asset("v3", kind, "weights", wb.DEFAULT_CACHE_DIR)
-    return checked(path, wb.VERSION_SPECS["v3"][kind]["weights"][2])
+def upstream(kind, weights=None):
+    name, _, digest = wb.VERSION_SPECS["v3"][kind]["weights"]
+    path = (weights / name if weights is not None else
+            wb.resolve_asset("v3", kind, "weights", wb.DEFAULT_CACHE_DIR))
+    return checked(path, digest)
+
+
+def frozen_checkpoint(weights=None):
+    path = (weights / "model.safetensors" if weights is not None else
+            Path(hf_hub_download("answerdotai/ModernBERT-base", "model.safetensors", revision=REV)))
+    return checked(path, FROZEN_SHA)
 
 
 def encoder(state, prefix, device):
@@ -44,9 +52,11 @@ def encoder(state, prefix, device):
 class Detector:
     """The default returns both Base regressions and Recht from two encoder passes."""
 
-    def __init__(self, device="cpu", model="base"):
+    def __init__(self, device="cpu", model="base", *, weights=None):
         if model not in ("base", "recht", "continued"):
             raise ValueError("Expected base, recht or continued")
+        if weights is not None:
+            weights = Path(weights)
         self.mode, self.device = model, device
         self.heads = dict(np.load(ROOT / "heads.npz", allow_pickle=False))
         tokenizer = gzip.decompress((LARGE / "tokenizer.json.gz").read_bytes())
@@ -57,21 +67,20 @@ class Detector:
         self.short.no_padding()
         self.short.enable_truncation(max_length=512)
         if model == "continued":
-            path = wb.DEFAULT_CACHE_DIR / "base-v3" / "continued.safetensors"
-            if not path.exists():
+            path = (weights if weights is not None else wb.DEFAULT_CACHE_DIR / "base-v3") / "continued.safetensors"
+            if weights is None and not path.exists():
                 wb._download_verified(URL, path, SHA)
             checked(path, SHA)
         else:
-            path = upstream("neural")
+            path = upstream("neural", weights)
         state = load_file(path)
         self.w = state["head.weight"][0].float().to(device)
         self.b = state["head.bias"][0].float().to(device)
         self.net = encoder(state, "encoder.", device)
         if model == "base":
-            self.bow = joblib.load(upstream("bow"))
+            self.bow = joblib.load(upstream("bow", weights))
             self.router = dict(np.load(LARGE / "heads.npz", allow_pickle=False))
-            frozen = Path(hf_hub_download("answerdotai/ModernBERT-base", "model.safetensors", revision=REV))
-            self.frozen = encoder(load_file(checked(frozen, FROZEN_SHA)), "model.", device)
+            self.frozen = encoder(load_file(frozen_checkpoint(weights)), "model.", device)
 
     @torch.inference_mode()
     def __call__(self, text, *, editlens=False):
