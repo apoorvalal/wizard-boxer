@@ -27,6 +27,18 @@ The pooled regression has one set of slopes. The second regression adds a center
 
 The encoder file stores the encoder matrices in float16 and the other weights in float32. Inference uses float32 arithmetic. Rounding the matrices preserved all decisions for both heads on the benchmark. The 1.7 MB numeric archive contains the two regressions, gate and cutoffs. No optimizer, second encoder or training environment is needed.
 
+## Reproduce the Wizard Boxer comparison
+
+This branch includes [Recht’s v3 evaluation code](https://github.com/benjamin-recht/wizard-boxer/tree/de0740278af6c3164dd5729ab4ba79f2eb398e43). Use a Hugging Face account with access to [Pangram EditLens](https://huggingface.co/datasets/pangram/editlens_iclr). From the root of this fork, with the neural dependencies installed, run
+
+```sh
+uv run --extra neural python 01_build_pool.py --out-dir data/ben \
+  --manifest data/ben/manifest.json --samples data/ben/samples.json
+uv run --extra neural python -m large.benchmark data/ben > data/ben/large.json
+```
+
+The benchmark uses CUDA with FP16 autocasting. It follows the v3 document scorer, masking digits and collapsing whitespace, with a single lexical score for the whole document and the first 512 tokens for the encoder. The passage command above uses sliding lexical windows. The two regressions and the genre gate stay fixed. Each regression gets its own cutoffs from the 19,477 human development documents using the upstream quantile rule. The upstream evaluation functions count false positives and score all three EditLens splits. EditLens contributes no training or calibration examples.
+
 ## Samples and training
 
 ```sh
