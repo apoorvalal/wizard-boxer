@@ -1,10 +1,16 @@
 # Wizard Boxer (An open AI text detector)
 
-**This fork adds [Large pooled logit and Large genre experts](large/README.md).** Both score a passage with one shared encoder. The [sample loader](large/sources.py) reads the new source collection and exports matched pairs for the v2 training code.
+**This fork adds [Large pooled logit and Large genre experts](large/README.md).** Both score a passage with one shared encoder. The [sample loader](large/sources.py) reads the new source collection and exports matched pairs for both training recipes.
 
 ## Comparison on Recht’s benchmarks
 
-At a score cutoff of 0.5, **Recht’s v2 ModernBERT led all three EditLens tests**. The Large genre experts reached 92.50% F1 on the main test, compared with 87.58% for pooled logit and 99.63% for v2. The Large models detected more AI edits, but also flagged more human prose. On the main test the experts flagged 229 of 2,010 human passages and pooled logit flagged 405. Each of Recht’s neural models flagged four.
+**The choice of test changes the ranking.** At Wizard Boxer’s default cutoff, our genre regression using Recht’s v3 scores and a frozen ModernBERT-base embedding reached 99.23% F1 on EditLens main. Recht’s v3 ModernBERT reached 99.10%. Replacing both neural inputs with those from our own ModernBERT-large fit gave 38.56% F1 with the v3 recipe and 29.45% with v2. On our eight-domain test, the original Large experts had the highest mean recall at a 1% false-positive cap (58.3%).
+
+[Compare the v2 and v3 fits](large/README.md#the-v3-comparison), including the two neural inputs varied separately, the full human holdouts and a PDF stress test.
+
+### Released detectors and the two packaged Large regressions
+
+At a score cutoff of 0.5, Recht’s v2 ModernBERT led these six models on all three EditLens tests. The Large genre experts reached 92.50% F1 on the main test, compared with 87.58% for pooled logit and 99.63% for v2. The Large models detected more AI edits, but also flagged more human prose. On the main test the experts flagged 229 of 2,010 human passages and pooled logit flagged 405. Each of Recht’s neural models flagged four.
 
 | Detector | Holdout FP | Email FP | Main AUC | Main F1 | Enron F1 | Llama F1 | Edit recall |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -13,11 +19,11 @@ At a score cutoff of 0.5, **Recht’s v2 ModernBERT led all three EditLens tests
 | Recht v3 BoW | 341 | 3 | 0.99811 | 96.71% | 58.18% | 73.41% | 30.90% |
 | Recht v3 ModernBERT | 116 | 18 | 0.99968 | 99.30% | 92.78% | 97.56% | 47.66% |
 | Large pooled logit | 15,467 | 797 | 0.94621 | 87.58% | 65.93% | 90.68% | 76.72% |
-| Large genre experts | 10,516 | 572 | 0.97516 | 92.50% | 62.71% | 94.54% | 69.06% |
+| Large genre experts | 10,516 | 572 | 0.97516 | 92.50% | 62.70% | 94.54% | 69.06% |
 
 Holdout FP and Email FP count false positives among 105,322 human documents from 12 domains and 15,000 human Enron emails, respectively. [EditLens](https://huggingface.co/datasets/pangram/editlens_iclr) supplies three separate tests. AUC and F1 compare human writing with fully generated text. Edit recall is the share of 2,010 AI-edited passages flagged on the main test.
 
-At Wizard Boxer’s default 0.1% false-positive target, main-test F1 falls to 29.45% for the experts and 20.20% for pooled logit. The gap persists at equal false positives. Recht’s v3 neural model detected 1,997 of 2,021 fully generated passages with four false alarms at 0.5. With the same allowance of four, the experts could detect at most 622 and pooled logit 582.
+At the default 0.1% false-positive target, the packaged Large experts scored 29.45% F1 and pooled logit scored 20.20%. The gap persists at equal false positives. Recht’s v3 neural model detected 1,997 of 2,021 fully generated passages with four false alarms at 0.5. With the same allowance of four, the experts could detect at most 622 and pooled logit 582.
 
 <details>
 <summary>Results at the default and strict cutoffs</summary>

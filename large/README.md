@@ -54,6 +54,118 @@ The file includes 11,530 passages. The exporter yields 2,629 complete training p
 
 We updated all 28 layers on 6,466 Q&A, 2,309 scientific, 596 complaint, 266 product and 94 agency pairs. Training used two shuffled epochs, 16 passages per update, AdamW with peak learning rate 0.00003, decay 0.01 and cosine annealing. Originals target zero. Fresh drafts and answers target one. Edits target one minus the share of generated word trigrams in the original, clipped to [0.35, 0.95]. Edits above 0.78 overlap or below the length floor of 45% were omitted from the neural fit. Only accepted machine rows carry a `target`. The logistic fits used binary labels and ridge penalties with inverse strength 100 for pooled and 10 for experts. We weighted the latter sample equally by genre.
 
+## The v3 comparison
+
+The original Large genre experts had the highest mean recall at a 1% false-positive cap on our eight-domain test. On EditLens, the strongest regressions kept Recht’s neural score and a separate, frozen ModernBERT-base embedding.
+
+### What changed in training
+
+Recht kept the 22-layer ModernBERT-base architecture. For [v3](https://github.com/benjamin-recht/wizard-boxer/tree/de0740278af6c3164dd5729ab4ba79f2eb398e43) he added scholarly drafts, filtered out light edits, switched from fractional to binary labels, cleaned up PDF extraction artifacts and added simulated citations, equations, table references and broken hyphens to **both** classes. His v3 neural fit used 69,265 pairs after one round of hard-negative mining. V2 used 69,256 after two rounds.
+
+We started both Large fits from the same pretrained checkpoint. Applying the v3 minimum edit score of 0.55 to our 9,731 pairs left 8,686. The [upstream reader](../data_utils.py) and [training code](../04_train_neural.py) reproduce the inputs with `--mask-digits --collapse-whitespace --min-soft-label 0.55 --pdf-aug 0.35` and binary labels. Both fits updated all 28 layers for two epochs with 512 tokens, 16 passages per update and AdamW at a peak learning rate of 0.00003. Our implementation packs sequences and uses BF16 on CUDA. We retained our own training pairs because Recht’s generated corpus is unavailable. We did no new mining.
+
+**Base** regressions use the indicated Wizard Boxer word and neural scores and 768 coordinates from a separate frozen encoder. **Large** regressions use the corresponding word model, the scalar score from our own Large fit and its 1,024 mean-pooled coordinates. We refit the pooled and genre regressions on the same respective training rows, retaining their penalties, text-based genre classifier and calibration splits. The packaged Large models use the v2 recipe. The v3 fits below are experimental.
+
+### Which inputs explain the EditLens gap?
+
+We held the v3 word score fixed and varied the other two inputs independently. We report EditLens main F1 at each model’s development cutoff for a 0.1% false-positive target. The next column counts true positives (TP) among 2,021 generated passages at a maximum of four false positives (FP) among 2,010 human passages. The final column reports mean recall on our eight-domain test under a common 1% false-positive cap.
+
+| Neural score | Embedding | Pooled F1 | Experts F1 | Experts TP at 4 FP | Experts recall at 1% |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Recht v3 | Frozen Base | 99.15% | 99.23% | 2,002 | 44.8% |
+| Recht v3 | Tuned Large | 22.99% | 44.80% | 715 | 48.2% |
+| Tuned Large | Frozen Base | 11.81% | 29.84% | 428 | 42.5% |
+| Tuned Large | Tuned Large | 8.06% | 38.56% | 535 | 46.8% |
+
+Replacing either neural input with one from our Large fit reduced EditLens F1. Even with the same allowance of four false positives, the best of the three regressions with a Large input found only 715 generated passages. The regression with both original inputs found 2,002.
+
+### The eight-domain test
+
+We average each metric across scientific writing, consumer complaints, contracts, product recalls, Federal Register summaries, speeches, general Q&A and finance Q&A. The 18,904 passages include model edits as positives. **Recall at cap** uses the highest recall attainable with one threshold per model and a mean test false-positive rate at or below 1%. **Preset** uses the cutoff selected on 5,935 separate human passages after probability calibration on 3,430 passages.
+
+| Detector | Mean AUC | Recall at cap | Recall at preset | FPR at preset |
+| :--- | ---: | ---: | ---: | ---: |
+| Recht v2 BoW | 0.774 | 14.1% | 14.5% | 1.13% |
+| Recht v3 BoW | 0.767 | 13.2% | 14.8% | 1.23% |
+| Recht v2 ModernBERT | 0.895 | 33.3% | 35.9% | 1.23% |
+| Recht v3 ModernBERT | 0.889 | 29.1% | 32.5% | 1.39% |
+| Base pooled, v2 scores | 0.887 | 45.6% | 51.8% | 2.24% |
+| Base pooled, v3 scores | 0.882 | 41.3% | 54.9% | 2.91% |
+| Base experts, v2 scores | 0.905 | 49.2% | 52.6% | 1.50% |
+| Base experts, v3 scores | 0.902 | 44.8% | 57.3% | 2.27% |
+| TF-IDF logit | 0.813 | 21.4% | 30.2% | 2.58% |
+| Continued ModernBERT-base | 0.912 | 36.0% | 42.7% | 2.09% |
+| Qwen3.5-9B LoRA | 0.899 | 27.3% | 52.5% | 4.54% |
+| Tuned DistilRoBERTa | 0.852 | 6.6% | 46.8% | 8.20% |
+| Large, v2 recipe | 0.918 | 38.4% | 54.9% | 2.19% |
+| Large, v3 recipe | 0.915 | 52.0% | 58.1% | 1.85% |
+| Large pooled, v2 recipe | 0.915 | 55.6% | 55.7% | 1.02% |
+| Large pooled, v3 recipe | 0.903 | 51.0% | 55.6% | 1.65% |
+| Large experts, v2 recipe | 0.922 | 58.3% | 61.5% | 1.48% |
+| Large experts, v3 recipe | 0.915 | 46.8% | 53.8% | 1.73% |
+
+The v3 recipe raised standalone Large recall at the cap from 38.4% to 52.0%. Large pooled recall fell from 55.6% to 51.0% and Large expert recall fell from 58.3% to 46.8%. Refitting with the old word score and the new Large encoder gave 47.1% recall, close to the 46.8% with both v3 inputs. The largest declines were in product recalls and scientific writing.
+
+### Wizard Boxer’s default cutoff
+
+We use the released thresholds for Recht’s models. For each regression and Large encoder we set the cutoff to the 99.9th percentile among 19,477 human development scores, with a floor of 0.5. Our rerun flagged 75 human holdout documents with Recht’s v3 model at the default cutoff. His published count is 74. Holdout and email columns count false alarms among 105,322 documents and 15,000 Enron emails. EditLens F1 compares human and fully generated passages, excluding edits. The last two columns count detections and false alarms on the same 79 machine-written scientific drafts and 841 human passages of at least 100 words from our test. We ran [Recht’s PDF stress test](../09_stress_test_pdf.py) on both classes. It adds citations, table references, equation fragments, footnotes and split words, then wraps the text every 12 words.
+
+| Detector | Holdout FP | Email FP | Main F1 | Enron F1 | Llama F1 | Clean TP / FP | PDF TP / FP |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Recht v2 ModernBERT | 68 | 37 | 99.63% | 95.41% | 99.50% | 44 / 1 | 1 / 0 |
+| Recht v3 ModernBERT | 75 | 16 | 99.10% | 90.42% | 96.64% | 47 / 1 | 45 / 1 |
+| Base pooled, v2 scores | 127 | 55 | 99.55% | 71.38% | 99.65% | 22 / 0 | 0 / 0 |
+| Base pooled, v3 scores | 64 | 9 | 99.15% | 83.54% | 98.05% | 45 / 1 | 38 / 1 |
+| Base experts, v2 scores | 147 | 17 | 99.70% | 84.89% | 99.53% | 30 / 0 | 0 / 0 |
+| Base experts, v3 scores | 73 | 10 | 99.23% | 88.84% | 97.79% | 46 / 1 | 42 / 1 |
+| Large, v2 recipe | 97 | 0 | 0.69% | 0.32% | 30.28% | 0 / 0 | 0 / 0 |
+| Large, v3 recipe | 90 | 0 | 2.92% | 0.43% | 49.50% | 0 / 0 | 0 / 0 |
+| Large pooled, v2 recipe | 90 | 0 | 20.20% | 1.61% | 56.13% | 47 / 0 | 0 / 0 |
+| Large pooled, v3 recipe | 102 | 1 | 8.06% | 1.93% | 55.30% | 16 / 0 | 2 / 0 |
+| Large experts, v2 recipe | 62 | 0 | 29.45% | 3.20% | 67.72% | 8 / 0 | 0 / 0 |
+| Large experts, v3 recipe | 102 | 0 | 38.56% | 9.00% | 66.51% | 0 / 0 | 0 / 0 |
+
+The Base experts with v2 scores had higher main F1 than those with v3 scores (99.70% versus 99.23%) and twice as many false alarms on the human holdout (147 versus 73). At a common allowance of four human flags on EditLens main, the v2 experts detected 1,996 generated passages and the v3 experts detected 2,002.
+
+The clearest gain from v3 came on PDF text. At the default cutoff, the Base experts went from detecting none of the 79 formatted drafts to detecting 42, with one human flag. At a cutoff of 0.5, Recht’s own v2 detector fell from 44 detections on clean text to one after formatting. V3 detected 49 in both conditions.
+
+<details>
+<summary>EditLens and PDF results at 0.5</summary>
+
+F1 and edit recall use a 0.5 cutoff. Edit recall is the share of 2,010 AI-edited main-test passages flagged at 0.5.
+
+| Detector | Main AUC | Main F1 | Enron F1 | Llama F1 | Edit recall |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Recht v2 ModernBERT | 0.99981 | 99.63% | 95.41% | 99.50% | 43.53% |
+| Recht v3 ModernBERT | 0.99968 | 99.30% | 92.78% | 97.56% | 47.66% |
+| Base pooled, v2 scores | 0.99982 | 87.39% | 98.00% | 87.32% | 90.70% |
+| Base pooled, v3 scores | 0.99981 | 86.76% | 94.57% | 86.68% | 88.66% |
+| Base experts, v2 scores | 0.99980 | 94.57% | 98.85% | 94.55% | 84.92% |
+| Base experts, v3 scores | 0.99976 | 94.13% | 95.94% | 94.13% | 78.86% |
+| Large, v2 recipe | 0.91127 | 78.75% | 33.04% | 94.89% | 50.70% |
+| Large, v3 recipe | 0.94000 | 74.62% | 59.67% | 96.90% | 38.66% |
+| Large pooled, v2 recipe | 0.94621 | 87.58% | 65.93% | 90.68% | 76.72% |
+| Large pooled, v3 recipe | 0.93962 | 88.93% | 71.21% | 92.03% | 72.19% |
+| Large experts, v2 recipe | 0.97516 | 92.50% | 62.70% | 94.54% | 69.06% |
+| Large experts, v3 recipe | 0.97146 | 93.70% | 75.54% | 95.83% | 61.99% |
+
+| Detector | Clean TP | PDF TP | Clean FP | PDF FP |
+| :--- | ---: | ---: | ---: | ---: |
+| Recht v2 ModernBERT | 44 | 1 | 1 | 0 |
+| Recht v3 ModernBERT | 49 | 49 | 1 | 1 |
+| Base pooled, v2 scores | 77 | 48 | 80 | 10 |
+| Base pooled, v3 scores | 75 | 67 | 70 | 23 |
+| Base experts, v2 scores | 76 | 55 | 75 | 14 |
+| Base experts, v3 scores | 75 | 74 | 55 | 54 |
+| Large, v2 recipe | 75 | 58 | 16 | 1 |
+| Large, v3 recipe | 76 | 72 | 31 | 18 |
+| Large pooled, v2 recipe | 79 | 76 | 85 | 29 |
+| Large pooled, v3 recipe | 77 | 77 | 79 | 87 |
+| Large experts, v2 recipe | 78 | 77 | 86 | 31 |
+| Large experts, v3 recipe | 77 | 77 | 81 | 75 |
+
+</details>
+
 ## Source register
 
 - [HC3 English](https://huggingface.co/datasets/Hello-SimpleAI/HC3/blob/4d0ff18143b5a7e1b1e79beb540c04549d1e59d3/all.jsonl) supplies human and ChatGPT answers. Use the [pinned download](../README.md#optional-hc3-experiment-with-frozen-embeddings) under its research terms. Finance stays out of training.
